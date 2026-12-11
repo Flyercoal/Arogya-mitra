@@ -16,7 +16,7 @@ export default function Login() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [mode, setMode] = useState(params.get('mode') === 'register' ? 'register' : 'login');
-  const [f, setF] = useState({ name: '', phone: '', password: '', role: params.get('role') || 'patient', referral_code: '', lang });
+  const [f, setF] = useState({ name: '', phone: '', email: '', password: '', role: params.get('role') || 'patient', referral_code: '', lang });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [otpInfo, setOtpInfo] = useState(null); // { channel, demo_code, phone }
@@ -25,8 +25,8 @@ export default function Login() {
   const sendOtp = async () => {
     setBusy(true);
     try {
-      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone } });
-      setOtpInfo({ ...r, phone: f.phone });
+      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone, email: f.email } });
+      setOtpInfo({ ...r, phone: f.phone, email: f.email.trim() });
       setOtp('');
     } catch (err) { toast(err.message, 'err'); } finally { setBusy(false); }
   };
@@ -70,6 +70,9 @@ export default function Login() {
           </>
         )}
         <div className="field"><label>{t('phone')}</label><input required inputMode="numeric" maxLength={14} value={f.phone} readOnly={mode === 'register' && !!otpInfo} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile" /></div>
+        {mode === 'register' && (
+          <div className="field"><label>{t('your_email')}</label><input required type="email" autoComplete="email" value={f.email} readOnly={!!otpInfo} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="name@gmail.com" /></div>
+        )}
         <div className="field"><label>{t('password')}</label><input required type="password" minLength={6} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
         {mode === 'register' && (
           <>
@@ -83,8 +86,8 @@ export default function Login() {
             {otpInfo && (
               <div className="field">
                 <p className="small" style={{ margin: '0 0 .4rem' }}>
-                  {otpInfo.channel === 'sms'
-                    ? <>{t('otp_sent')} <b>{otpInfo.phone}</b>.</>
+                  {otpInfo.channel === 'email'
+                    ? <>{t('otp_sent')} <b>{otpInfo.email}</b>. {t('otp_check_spam')}</>
                     : <>{t('demo_otp')} <b style={{ letterSpacing: 2 }}>{otpInfo.demo_code}</b></>}
                 </p>
                 <label>{t('otp_code')}</label>

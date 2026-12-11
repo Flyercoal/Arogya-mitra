@@ -25,13 +25,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _referral = TextEditingController();
   final _otp = TextEditingController();
+  final _email = TextEditingController();
   String? _lang;
   Map<String, dynamic>? _otpInfo; // {channel, demo_code}
   String? _otpPhone;
+  String? _otpEmail;
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _password, _referral, _otp]) {
+    for (final c in [_name, _phone, _password, _referral, _otp, _email]) {
       c.dispose();
     }
     super.dispose();
@@ -41,11 +43,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final app = AppScope.read(context);
     setState(() => _busy = true);
     try {
-      final r = await app.api('/auth/otp', method: 'POST', body: {'phone': _phone.text});
+      final r = await app.api('/auth/otp', method: 'POST', body: {'phone': _phone.text, 'email': _email.text.trim()});
       _otp.clear();
       setState(() {
         _otpInfo = Map<String, dynamic>.from(r as Map);
         _otpPhone = _phone.text;
+        _otpEmail = _email.text.trim();
       });
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
@@ -63,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ? await app.api('/auth/register', method: 'POST', body: {
               'name': _name.text,
               'phone': _otpPhone ?? _phone.text,
+              'email': _otpEmail ?? _email.text.trim(),
               'otp': _otp.text.trim(),
               'password': _password.text,
               'referral_code': _referral.text.trim().isEmpty ? null : _referral.text.trim(),
@@ -96,6 +100,17 @@ class _LoginScreenState extends State<LoginScreen> {
       ],
       TextField(controller: _phone, readOnly: _register && _otpInfo != null, keyboardType: TextInputType.phone, maxLength: 14, decoration: InputDecoration(labelText: t('phone'), hintText: '10-digit mobile', counterText: '')),
       const SizedBox(height: 12),
+      if (_register) ...[
+        TextField(
+          controller: _email,
+          readOnly: _otpInfo != null,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          autofillHints: const [AutofillHints.email],
+          decoration: InputDecoration(labelText: t('your_email'), hintText: 'name@gmail.com'),
+        ),
+        const SizedBox(height: 12),
+      ],
       TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: t('password'))),
       const SizedBox(height: 12),
       if (_register) ...[
@@ -116,7 +131,9 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         if (_otpInfo != null) ...[
           Text(
-            _otpInfo!['channel'] == 'sms' ? '${t('otp_sent')} $_otpPhone.' : '${t('demo_otp')} ${_otpInfo!['demo_code']}',
+            _otpInfo!['channel'] == 'email'
+                ? '${t('otp_sent')} $_otpEmail. ${t('otp_check_spam')}'
+                : '${t('demo_otp')} ${_otpInfo!['demo_code']}',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
@@ -134,6 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: () => setState(() {
                 _otpInfo = null;
                 _otpPhone = null;
+                _otpEmail = null;
                 _otp.clear();
               }),
               child: Text(t('change_number')),

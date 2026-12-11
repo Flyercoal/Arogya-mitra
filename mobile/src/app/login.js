@@ -11,7 +11,7 @@ const DEMO = [['Riya (patient, Premium)', '9000000002', 'patient123'], ['Aman (c
 export default function Login() {
   const { t, login, lang } = useApp();
   const [mode, setMode] = useState('login');
-  const [f, setF] = useState({ name: '', phone: '', password: '', referral_code: '', lang });
+  const [f, setF] = useState({ name: '', phone: '', email: '', password: '', referral_code: '', lang });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [otpInfo, setOtpInfo] = useState(null); // { channel, demo_code, phone }
@@ -21,8 +21,8 @@ export default function Login() {
   const sendOtp = async () => {
     setBusy(true);
     try {
-      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone } });
-      setOtpInfo({ ...r, phone: f.phone });
+      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone, email: f.email } });
+      setOtpInfo({ ...r, phone: f.phone, email: f.email.trim() });
       setOtp('');
     } catch (e) { Alert.alert('', e.message); } finally { setBusy(false); }
   };
@@ -32,7 +32,7 @@ export default function Login() {
     try {
       const r = mode === 'login'
         ? await api('/auth/login', { method: 'POST', body: { phone: f.phone, password: f.password } })
-        : await api('/auth/register', { method: 'POST', body: { ...f, phone: otpInfo.phone, otp, role: 'patient' } });
+        : await api('/auth/register', { method: 'POST', body: { ...f, phone: otpInfo.phone, email: otpInfo.email, otp, role: 'patient' } });
       await done(r);
     } catch (e) { Alert.alert('', e.message); } finally { setBusy(false); }
   };
@@ -49,6 +49,7 @@ export default function Login() {
       </Row>
       {mode === 'register' && <Field label={t('your_name')} value={f.name} onChangeText={(v) => setF({ ...f, name: v })} />}
       <Field label={t('phone')} value={f.phone} onChangeText={(v) => setF({ ...f, phone: v })} editable={!(mode === 'register' && otpInfo)} keyboardType="phone-pad" maxLength={14} placeholder="10-digit mobile" />
+      {mode === 'register' && <Field label={t('your_email')} value={f.email} onChangeText={(v) => setF({ ...f, email: v })} editable={!otpInfo} keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="name@gmail.com" />}
       <Field label={t('password')} value={f.password} onChangeText={(v) => setF({ ...f, password: v })} secureTextEntry />
       {mode === 'register' && (
         <>
@@ -62,7 +63,7 @@ export default function Login() {
           {otpInfo && (
             <>
               <T size={13} bold style={{ marginBottom: 8 }}>
-                {otpInfo.channel === 'sms' ? `${t('otp_sent')} ${otpInfo.phone}.` : `${t('demo_otp')} ${otpInfo.demo_code}`}
+                {otpInfo.channel === 'email' ? `${t('otp_sent')} ${otpInfo.email}. ${t('otp_check_spam')}` : `${t('demo_otp')} ${otpInfo.demo_code}`}
               </T>
               <Field label={t('otp_code')} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} autoComplete="sms-otp" textContentType="oneTimeCode" />
               <Row gap={16} style={{ marginBottom: 12 }}>

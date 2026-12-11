@@ -223,9 +223,10 @@ CREATE TABLE IF NOT EXISTS vitals (
 );
 CREATE INDEX IF NOT EXISTS ix_vitals_user ON vitals (user_id, kind, measured_at);
 
--- One-time passwords for sign-up (only a hash of the code is stored).
-CREATE TABLE IF NOT EXISTS otp_codes (
-  phone TEXT PRIMARY KEY,
+-- One-time passwords for sign-up, sent by email (only a hash of the code is stored).
+DROP TABLE IF EXISTS otp_codes;
+CREATE TABLE IF NOT EXISTS signup_otps (
+  email TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,

@@ -13,7 +13,7 @@ process.env.AI_ENABLED = 'false';
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
 // ...and never send real SMS (uses the on-screen demo OTP instead).
-for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_')) delete process.env[k];
+for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_') || k === 'BREVO_API_KEY') delete process.env[k];
 await import('../src/index.js');
 await new Promise((r) => setTimeout(r, 400));
 
@@ -46,14 +46,15 @@ const hi = await api('GET', '/clinics?language=bn');
 assert.ok(hi.data.clinics.every((c) => c.languages.includes('bn'))); ok('language filter');
 
 // sign-up OTP
-const regBody = { name: 'Test User', phone: '9876543210', password: 'secret1', referral_code: (await api('POST', '/auth/login', { phone: '9000000002', password: 'patient123' })).data.user.referral_code };
+const regBody = { name: 'Test User', phone: '9876543210', email: 'Test.User@example.com', password: 'secret1', referral_code: (await api('POST', '/auth/login', { phone: '9000000002', password: 'patient123' })).data.user.referral_code };
 assert.equal((await api('POST', '/auth/register', regBody)).status, 400); ok('register needs OTP');
-const otp1 = await api('POST', '/auth/otp', { phone: '9876543210' });
+assert.equal((await api('POST', '/auth/otp', { phone: '9876543210', email: 'not-an-email' })).status, 400); ok('OTP needs a valid email');
+const otp1 = await api('POST', '/auth/otp', { phone: '9876543210', email: 'Test.User@example.com' });
 assert.equal(otp1.status, 200);
 assert.equal(otp1.data.channel, 'demo');
-assert.match(otp1.data.demo_code, /^\d{6}$/); ok('OTP issued (demo code without Twilio)');
-assert.equal((await api('POST', '/auth/otp', { phone: '9876543210' })).status, 429); ok('OTP resend cool-down');
-assert.equal((await api('POST', '/auth/otp', { phone: '9000000002' })).status, 400); ok('OTP refused for registered number');
+assert.match(otp1.data.demo_code, /^\d{6}$/); ok('OTP issued (demo code without email service)');
+assert.equal((await api('POST', '/auth/otp', { phone: '9876543210', email: 'test.user@example.com' })).status, 429); ok('OTP resend cool-down');
+assert.equal((await api('POST', '/auth/otp', { phone: '9000000002', email: 'x@example.com' })).status, 400); ok('OTP refused for registered number');
 const wrong = String((Number(otp1.data.demo_code) + 1) % 1_000_000).padStart(6, '0');
 const bad1 = await api('POST', '/auth/register', { ...regBody, otp: wrong });
 assert.equal(bad1.status, 400);
@@ -63,7 +64,9 @@ const outbox = await api('GET', '/admin/notifications', null, notesOtp.data.toke
 assert.ok(!outbox.data.notifications.some((n) => n.body.includes(otp1.data.demo_code)), 'OTP must not be stored in the outbox'); ok('OTP code not stored in outbox');
 const reg = await api('POST', '/auth/register', { ...regBody, otp: otp1.data.demo_code });
 assert.equal(reg.status, 201);
-assert.equal((await api('POST', '/auth/register', { ...regBody, phone: '9876543210', otp: otp1.data.demo_code })).status, 400); ok('register with OTP; OTP single use');
+assert.equal(reg.data.user.email ?? (await api('GET', '/me', null, reg.data.token)).data.user.email, 'test.user@example.com');
+assert.equal((await api('POST', '/auth/register', { ...regBody, phone: '9876543211', otp: otp1.data.demo_code })).status, 400); ok('register with OTP; email saved; OTP single use');
+assert.equal((await api('POST', '/auth/otp', { phone: '9876543212', email: 'TEST.user@example.com' })).status, 400); ok('email already used is refused');
 assert.ok(reg.data.user.premium, 'referral grants premium trial'); ok('register with referral → premium trial');
 const T = reg.data.token;
 
@@ -172,8 +175,8 @@ const up = await api('POST', '/clinic/plan', { plan: 'pro' }, CT);
 assert.equal(up.data.clinic.plan, 'pro'); ok('upgrade plan (mock payment)');
 
 // new clinic signup → admin verify
-const ncOtp = await api('POST', '/auth/otp', { phone: '9123456780' });
-const nc = await api('POST', '/auth/register', { name: 'Dr New', phone: '9123456780', password: 'secret1', role: 'clinic', otp: ncOtp.data.demo_code });
+const ncOtp = await api('POST', '/auth/otp', { phone: '9123456780', email: 'drnew@example.com' });
+const nc = await api('POST', '/auth/register', { name: 'Dr New', phone: '9123456780', email: 'drnew@example.com', password: 'secret1', role: 'clinic', otp: ncOtp.data.demo_code });
 const ncp = await api('POST', '/clinic', { name: 'Test Clinic', specialty: 'ent', lat: 26.86, lng: 80.94, open_time: '09:00', close_time: '13:00', slot_minutes: 15 }, nc.data.token);
 assert.equal(ncp.data.clinic.status, 'pending');
 const ad = await api('POST', '/auth/login', { phone: '9000000001', password: 'admin123' });
