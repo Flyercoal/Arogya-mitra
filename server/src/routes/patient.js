@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { one, all, run, tx, todayStr, nowHM, addDays } from '../db.js';
 import { hashPassword, verifyPassword, createSession, makeReferralCode, requireAuth, publicUser, bad, notFound, HttpError } from '../auth.js';
-import { notifyUser, notify, smsToPhone, twilioEnabled } from '../notify.js';
+import { notifyUser, notify, smsToPhone, twilioEnabled, verifyEnabled, verifyStart, verifyCheck } from '../notify.js';
 import { PLANS, PREMIUM_PRICE, computeSlots } from './public.js';
 import { LANGUAGES } from '../symptoms.js';
 import { VITAL_KINDS, VITAL_META, VITAL_RANGES, SUGAR_CONTEXTS, vitalOut } from '../vitals.js';
@@ -36,6 +36,17 @@ r.post('/auth/otp', async (req, res) => {
   if (prev && now - prev.sent_at < OTP_RESEND_MS) {
     throw new HttpError(429, `Please wait ${Math.ceil((OTP_RESEND_MS - (now - prev.sent_at)) / 1000)} seconds before asking for a new OTP.`);
   }
+  if (verifyEnabled) {
+    // Twilio Verify creates, sends and checks the code itself; we only keep the cool-down row.
+    try { await verifyStart(ph); } catch (e) {
+      console.error('[otp] Twilio Verify:', e.message);
+      throw new HttpError(502, 'Could not send the OTP SMS right now. Please try again in a minute.');
+    }
+    run(`INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?,?,?,0,?)
+         ON CONFLICT(phone) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_at=excluded.sent_at`,
+      ph, 'twilio-verify', now + 10 * 60_000, now);
+    return res.json({ ok: true, expires_in: 600, channel: 'sms' });
+  }
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   run(`INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?,?,?,0,?)
        ON CONFLICT(phone) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_at=excluded.sent_at`,
@@ -46,12 +57,16 @@ r.post('/auth/otp', async (req, res) => {
   res.json({ ok: true, expires_in: OTP_TTL_MS / 1000, channel: sent ? 'sms' : 'demo', ...(sent ? {} : { demo_code: code }) });
 });
 
-function checkOtp(ph, code) {
+async function checkOtp(ph, code) {
   const row = one('SELECT * FROM otp_codes WHERE phone = ?', ph);
   if (!row) throw bad('Please tap "Send OTP" first.');
   if (row.expires_at < Date.now()) throw bad('This OTP has expired. Please ask for a new one.');
   if (row.attempts >= OTP_MAX_TRIES) throw bad('Too many wrong tries. Please ask for a new OTP.');
-  if (!/^\d{6}$/.test(String(code || '').trim()) || otpHash(ph, String(code).trim()) !== row.code_hash) {
+  const c = String(code || '').trim();
+  const right = /^\d{4,10}$/.test(c) && (row.code_hash === 'twilio-verify'
+    ? await verifyCheck(ph, c)
+    : otpHash(ph, c) === row.code_hash);
+  if (!right) {
     run('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?', ph);
     const left = OTP_MAX_TRIES - row.attempts - 1;
     throw bad(left > 0 ? `Wrong OTP. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Too many wrong tries. Please ask for a new OTP.');
@@ -59,7 +74,7 @@ function checkOtp(ph, code) {
 }
 
 // ---- Auth -------------------------------------------------------------------
-r.post('/auth/register', (req, res) => {
+r.post('/auth/register', async (req, res) => {
   const { name, phone, password, role = 'patient', lang = 'en', referral_code, otp } = req.body || {};
   if (!name || String(name).trim().length < 2) throw bad('Please enter your name.');
   if (!phoneOk(phone)) throw bad('Please enter a valid 10-digit mobile number.');
@@ -67,7 +82,7 @@ r.post('/auth/register', (req, res) => {
   if (!['patient', 'clinic'].includes(role)) throw bad('Invalid account type.');
   const ph = normPhone(phone);
   if (one('SELECT id FROM users WHERE phone = ?', ph)) throw bad('This mobile number is already registered. Please log in.');
-  if (OTP_REQUIRED) checkOtp(ph, otp);
+  if (OTP_REQUIRED) await checkOtp(ph, otp);
 
   const user = tx(() => {
     let referrer = null;

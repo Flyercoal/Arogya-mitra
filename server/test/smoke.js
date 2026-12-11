@@ -12,6 +12,8 @@ process.env.AI_ENABLED = 'false';
 // Never touch the real (cloud) database from tests.
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
+// ...and never send real SMS (uses the on-screen demo OTP instead).
+for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_')) delete process.env[k];
 await import('../src/index.js');
 await new Promise((r) => setTimeout(r, 400));
 

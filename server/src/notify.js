@@ -63,6 +63,38 @@ export async function notify(userId, channel, body) {
   console.log(`[notify:${channel}:${status}] → ${to ?? 'n/a'} :: ${body}`);
 }
 
+// [EXTERNAL API — OPTIONAL] Twilio Verify — sends and checks sign-up OTPs with Twilio's
+// own approved OTP message (also allowed on free trial accounts, which cannot send
+// custom SMS text). Enabled when TWILIO_VERIFY_SID (VA...) is set with the Twilio keys.
+const VERIFY_SID = process.env.TWILIO_VERIFY_SID;
+export const verifyEnabled = !!(SID && TOKEN && VERIFY_SID);
+
+async function verifyPost(pathPart, body) {
+  const res = await fetch(`https://verify.twilio.com/v2/Services/${VERIFY_SID}/${pathPart}`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Basic ' + Buffer.from(`${SID}:${TOKEN}`).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams(body),
+  });
+  return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+/** Start an OTP by SMS through Twilio Verify. Throws with Twilio's message on failure. */
+export async function verifyStart(phone) {
+  const r = await verifyPost('Verifications', { To: e164(phone), Channel: 'sms' });
+  run('INSERT INTO notifications (user_id, channel, to_phone, body, status, provider, error) VALUES (?,?,?,?,?,?,?)',
+    null, 'sms', e164(phone), 'ArogyaMitra: sign-up OTP sent (code hidden).', r.ok ? 'sent' : 'failed', 'twilio-verify', r.ok ? null : String(r.data.message || r.status));
+  if (!r.ok) throw new Error(r.data.message || `Twilio Verify ${r.status}`);
+}
+
+/** True when the code is right. Expired / unknown codes give false. */
+export async function verifyCheck(phone, code) {
+  const r = await verifyPost('VerificationCheck', { To: e164(phone), Code: String(code) });
+  return r.ok && r.data.status === 'approved';
+}
+
 /** SMS to a number with no account yet (sign-up OTP). Returns true if really sent by SMS.
  *  The code itself is never written to the outbox, only a masked note. */
 export async function smsToPhone(phone, body, logBody = body) {
