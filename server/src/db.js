@@ -19,10 +19,32 @@ export const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'arogyamitra.d
 const TURSO_URL = process.env.TURSO_DATABASE_URL;
 export const DB_KIND = TURSO_URL ? 'turso' : process.env.DB_DRIVER === 'libsql' ? 'libsql-file' : 'sqlite-file';
 
+// Turso runs as an "embedded replica" by default: a local copy of the cloud database is
+// downloaded at start-up, reads are served from it (instant), and every write goes
+// straight to Turso, so the cloud copy is always the source of truth. Without it every
+// query is a network round trip, and because this driver is synchronous a slow page
+// would freeze the whole server. TURSO_REPLICA=off talks to Turso directly instead.
+const TURSO_REPLICA = TURSO_URL && process.env.TURSO_REPLICA !== 'off';
+
 async function openDb() {
   if (DB_KIND === 'sqlite-file') return new DatabaseSync(DB_PATH);
   const { default: Database } = await import('libsql');
-  return TURSO_URL ? new Database(TURSO_URL, { authToken: process.env.TURSO_AUTH_TOKEN }) : new Database(DB_PATH);
+  if (!TURSO_URL) return new Database(DB_PATH);
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+  if (!TURSO_REPLICA) return new Database(TURSO_URL, { authToken });
+  try {
+    const replica = new Database(process.env.TURSO_REPLICA_PATH || path.join(DATA_DIR, 'turso-replica.db'), {
+      syncUrl: TURSO_URL,
+      authToken,
+      syncPeriod: 30, // also pull changes made elsewhere (e.g. a laptop on the same database)
+    });
+    replica.sync();
+    return replica;
+  } catch (e) {
+    // e.g. Windows/OneDrive folders can block the replica file; fall back to direct mode.
+    console.warn(`[db] Turso replica unavailable (${e.message}); using direct cloud mode.`);
+    return new Database(TURSO_URL, { authToken });
+  }
 }
 
 export const db = await openDb();
