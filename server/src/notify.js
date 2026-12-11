@@ -14,6 +14,9 @@ const SMS_FROM = process.env.TWILIO_SMS_FROM;
 const WA_FROM = process.env.TWILIO_WHATSAPP_FROM;
 
 export const twilioEnabled = { sms: !!(SID && TOKEN && SMS_FROM), whatsapp: !!(SID && TOKEN && WA_FROM) };
+// SMS_OTP_ONLY=true: only sign-up OTPs use real SMS (saves free trial credit);
+// booking confirmations and reminders stay in the in-app Notifications outbox.
+const OTP_ONLY = process.env.SMS_OTP_ONLY === 'true';
 
 function e164(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -43,7 +46,7 @@ export async function notify(userId, channel, body) {
   let status = 'logged';
   let provider = 'local-log';
   let error = null;
-  if (channel !== 'in_app' && to && twilioEnabled[channel]) {
+  if (channel !== 'in_app' && to && twilioEnabled[channel] && !OTP_ONLY) {
     provider = 'twilio';
     try {
       await sendTwilio(channel, to, body);
