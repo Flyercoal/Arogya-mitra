@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
 import { ClinicCard } from '../ui.jsx';
-import { Avatar } from '../consult/avatar.js';
+import { Avatar, audioBlocked, unlockAudio } from '../consult/avatar.js';
 import { SimliFace } from '../consult/simli.js';
 import { Recorder, transcribeBlob } from '../consult/recorder.js';
 
@@ -45,13 +45,18 @@ export default function Consult() {
   const stageRef = useRef(null);
   const avatarRef = useRef(null);
   const simliRef = useRef(null);
+  const spareVoice = useRef(null); // voice-only speaker while the 3D doctor is not loaded yet
   const simVideo = useRef(null);
   const simAudio = useRef(null);
   const recRef = useRef(null);
   const videoRef = useRef(null);
   const camStream = useRef(null);
   const msgsRef = useRef([]);
-  const live = useRef(false); // consultation running (used inside async callbacks)
+  // Id of the running consultation (0 = none). Async steps from an older start see a different id and stop,
+  // so two greetings can never play over each other.
+  const live = useRef(0);
+  const sessions = useRef(0);
+  const [soundOff, setSoundOff] = useState(false);
   const handsFreeRef = useRef(true);
   const endRef = useRef(null);
   const faceRef = useRef(null);
@@ -100,7 +105,7 @@ export default function Consult() {
   }, []);
 
   useEffect(() => () => {
-    live.current = false; recRef.current?.stop(); stopCamera();
+    live.current = 0; recRef.current?.stop(); stopCamera();
     simliRef.current?.dispose(); simliRef.current = null; // free Simli minutes when leaving the page
   }, [stopCamera]);
 
@@ -108,9 +113,11 @@ export default function Consult() {
 
   const pushMsg = (m) => { msgsRef.current = [...msgsRef.current, m]; setMsgs(msgsRef.current); };
 
-  const stopVoice = () => { simliRef.current?.stop(); avatarRef.current?.stop(); };
+  const stopVoice = () => { simliRef.current?.stop(); avatarRef.current?.stop(); spareVoice.current?.stop(); };
+  const fallbackVoice = () => avatarRef.current || (spareVoice.current ||= new Avatar());
 
   const say = async (text) => {
+    const sess = live.current;
     setCaption('');
     setPhase('speaking');
     const onWord = (w) => setCaption((c) => c + w);
@@ -119,19 +126,22 @@ export default function Consult() {
       if (sim?.connected) {
         try { await sim.speak(text, voice, onWord); } catch (e) {
           console.warn('Simli speak failed, using 3D voice', e);
-          await (avatarRef.current || new Avatar()).speak(text, voice, onWord);
+          await fallbackVoice().speak(text, voice, onWord);
         }
       } else {
         // The live face session ended (idle limit / free minutes): switch to the 3D doctor.
-        if (sim && live.current) { simliRef.current = null; sim.dispose(); setRealOn(false); setRealFailed(true); }
-        await (avatarRef.current || new Avatar()).speak(text, voice, onWord);
+        if (sim && live.current === sess) { simliRef.current = null; sim.dispose(); setRealOn(false); setRealFailed(true); }
+        const av = fallbackVoice();
+        setTimeout(() => setSoundOff(audioBlocked()), 800); // browser still muting? show a "tap for sound" button
+        await av.speak(text, voice, onWord);
       }
     } catch (e) { console.warn('speak failed', e); }
-    if (live.current) setPhase('idle');
+    if (live.current === sess) setPhase('idle');
   };
 
   const listen = async () => {
-    if (!live.current || phase === 'listening') return;
+    const sess = live.current;
+    if (!sess || phase === 'listening') return;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast(t('consult_no_mic'), 'err'); setHandsFree(false); return; }
     stopVoice();
     const rec = new Recorder();
@@ -141,7 +151,7 @@ export default function Consult() {
     try { blob = await rec.record(setLevel); } catch {
       toast(t('consult_no_mic'), 'err'); setHandsFree(false); setPhase('idle'); return;
     } finally { setLevel(0); recRef.current = null; }
-    if (!live.current) return;
+    if (live.current !== sess) return;
     if (!blob) { setPhase('idle'); return; }
     setPhase('thinking');
     try {
@@ -152,7 +162,8 @@ export default function Consult() {
   };
 
   const send = async (text) => {
-    if (!text.trim() || !live.current) return;
+    const sess = live.current;
+    if (!text.trim() || !sess) return;
     pushMsg({ role: 'patient', text: text.trim() });
     setInput('');
     setPhase('thinking');
@@ -162,12 +173,13 @@ export default function Consult() {
         method: 'POST',
         body: { history: msgsRef.current, lang: clang, face: faceRef.current?.summary ? { summary: faceRef.current.summary } : null, lat: loc?.lat, lng: loc?.lng, consent: true },
       });
-      if (!live.current) return;
+      if (live.current !== sess) return;
       pushMsg({ role: 'doctor', text: r.reply });
       if (r.stage === 'advice') setAdvice(r);
       await say(r.reply);
-      if (live.current && r.stage !== 'advice' && handsFreeRef.current) listen();
+      if (live.current === sess && r.stage !== 'advice' && handsFreeRef.current) listen();
     } catch (e) {
+      if (live.current !== sess) return;
       if (e.data?.need_consent) setAgreed(false);
       toast(e.message, 'err');
       setPhase('idle');
@@ -176,40 +188,45 @@ export default function Consult() {
 
   /** Connect the photo-real face. On any failure switch to the 3D doctor (voice keeps working). */
   const connectReal = async () => {
+    const sess = live.current;
     setPhase('connecting');
     try {
       await simliRef.current.connect(doc);
-      if (!live.current) return;
+      if (live.current !== sess) return;
       simliRef.current.unlockAudio();
       setRealOn(true);
     } catch (e) {
       console.warn('Simli unavailable: ' + (e?.message || e));
-      toast(t('consult_real_failed'), 'err');
+      if (live.current !== sess) return;
+      toast(`${t('consult_real_failed')} (${String(e?.message || e).slice(0, 80)})`, 'err');
       simliRef.current?.dispose(); simliRef.current = null;
       setRealOn(false); setRealFailed(true);
     }
   };
 
   const start = async () => {
+    if (phase === 'connecting') return; // already starting
     // Must happen inside the click: browsers only allow sound after a user gesture.
+    unlockAudio();
     avatarRef.current?.unlockAudio();
     if (realMode && !simliRef.current) simliRef.current = new SimliFace(simVideo.current, simAudio.current);
     simliRef.current?.unlockAudio();
-    live.current = true;
+    const sess = ++sessions.current;
+    live.current = sess;
     msgsRef.current = [];
     setMsgs([]); setAdvice(null); setFace(null); setStarted(true);
     if (!user.ai_consent) refreshUser();
     if (!location) locate().catch(() => {});
     if (simliRef.current && !simliRef.current.connected) await connectReal();
-    if (!live.current) return;
+    if (live.current !== sess) return;
     const hello = GREETING[doc][clang];
     pushMsg({ role: 'doctor', text: hello });
     await say(hello);
-    if (live.current && handsFreeRef.current) listen();
+    if (live.current === sess && handsFreeRef.current) listen();
   };
 
   const end = (keepFace = false) => {
-    live.current = false;
+    live.current = 0;
     recRef.current?.stop();
     stopVoice();
     stopCamera();
@@ -217,7 +234,7 @@ export default function Consult() {
     setStarted(false); setPhase('idle'); setCaption('');
   };
 
-  const newConsult = () => { end(true); setTimeout(start, 0); };
+  const newConsult = () => { if (phase === 'connecting') return; end(true); setTimeout(start, 0); };
 
   const openCamera = async () => {
     try {
@@ -295,6 +312,7 @@ export default function Consult() {
                 ? <button className="btn terra mic" onClick={() => recRef.current?.stop()}>⏹ {t('consult_stop')}</button>
                 : <button className="btn terra mic" onClick={listen} disabled={phase === 'thinking' || phase === 'connecting'}>🎙 {t('consult_speak')}</button>}
               {phase === 'speaking' && <button className="btn ghost" onClick={stopVoice}>{t('consult_skip')}</button>}
+              {soundOff && <button className="btn" onClick={() => { unlockAudio(); avatarRef.current?.unlockAudio(); setSoundOff(false); }}>🔊 {t('consult_sound_on')}</button>}
               <label className="check small"><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /> {t('consult_handsfree')}</label>
             </div>
           )}

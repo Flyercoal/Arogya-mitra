@@ -38,6 +38,25 @@ export function transliterate(word) {
 /** Split into sentences (also the Hindi full stop "।") so speech can start with the first one. */
 export const splitSentences = (text) => String(text).trim().split(/(?<=[.?!।])\s+(?=\S)/).filter(Boolean);
 
+// One audio engine for the whole page. Browsers keep it muted until the user taps, so it is
+// resumed on the Start click and again on any later tap (the 3D doctor may finish loading after
+// the click, e.g. when the photo-real face could not connect).
+let sharedCtx = null;
+export function audioCtx() {
+  if (!sharedCtx || sharedCtx.state === 'closed') sharedCtx = new AudioContext();
+  return sharedCtx;
+}
+export function unlockAudio() {
+  const c = audioCtx();
+  if (c.state !== 'running') c.resume().catch(() => {});
+  return c;
+}
+export const audioBlocked = () => !!sharedCtx && sharedCtx.state !== 'running';
+if (typeof window !== 'undefined') {
+  const wake = () => { if (sharedCtx && sharedCtx.state !== 'running') sharedCtx.resume().catch(() => {}); };
+  ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
+}
+
 const ttsPart = (text, voice) => api('/consult/tts', { method: 'POST', body: { text, voice } });
 
 function base64ToArrayBuffer(b64) {
@@ -60,6 +79,7 @@ export class Avatar {
   async mount(node, avatarConfig, onProgress) {
     const { TalkingHead } = await import(/* @vite-ignore */ '/vendor/talkinghead/talkinghead.mjs');
     this.head = new TalkingHead(node, {
+      audioCtx: audioCtx(),
       lipsyncModules: ['en'],
       lipsyncLang: 'en',
       cameraView: 'upper',
@@ -83,10 +103,7 @@ export class Avatar {
   }
 
   /** Must run inside a click handler: browsers only allow sound after a user gesture. */
-  unlockAudio() {
-    if (!this.audioCtx) this.audioCtx = new AudioContext();
-    if (this.audioCtx.state !== 'running') this.audioCtx.resume().catch(() => {});
-  }
+  unlockAudio() { this.audioCtx = unlockAudio(); }
 
   stop() {
     this.seq++;
@@ -132,6 +149,7 @@ export class Avatar {
     const parts = splitSentences(text).map((p) => ttsPart(p, voice));
     parts.forEach((p) => p.catch(() => {}));
     if (!this.head) return this.speakAudioOnly(parts, mine, text, voice, onWord);
+    if (this.audioCtx.state !== 'running') await Promise.race([this.audioCtx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
 
     const hindi = voice.startsWith('hi-');
     let resolve;

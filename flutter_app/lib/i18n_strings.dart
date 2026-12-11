@@ -190,6 +190,7 @@ const Map<String, Map<String, String>> kStrings = {
     "consult_loc_ok": "Location updated. Start a new consultation for nearest clinics.",
     "consult_loc_fail": "Could not get your location.",
     "consult_connecting": "Connecting the doctor…",
+    "consult_sound_on": "Tap for sound",
     "consult_real_failed": "Live doctor video is busy right now. Using the 3D doctor.",
     "consult_login": "Please log in to talk to the AI Doctor.",
     "health_info": "Trusted health information",
@@ -562,6 +563,7 @@ const Map<String, Map<String, String>> kStrings = {
     "consult_loc_ok": "लोकेशन मिल गई। नज़दीकी क्लिनिक के लिए नया परामर्श शुरू करें।",
     "consult_loc_fail": "लोकेशन नहीं मिल सकी।",
     "consult_connecting": "डॉक्टर से जोड़ रहे हैं…",
+    "consult_sound_on": "आवाज़ के लिए दबाएँ",
     "consult_real_failed": "लाइव डॉक्टर वीडियो अभी व्यस्त है। 3D डॉक्टर दिखा रहे हैं।",
     "consult_login": "AI डॉक्टर से बात करने के लिए लॉग इन करें।"
   },
