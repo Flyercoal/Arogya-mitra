@@ -39,7 +39,7 @@ class _AiScreenState extends State<AiScreen> {
       final r = await app.api('/ai/route',
           method: 'POST',
           body: {'symptoms': _text.text, 'lang': app.lang, 'consent': true, 'lat': loc.lat, 'lng': loc.lng},
-          timeout: const Duration(seconds: 40));
+          timeout: const Duration(seconds: 75));
       if (mounted) setState(() => _res = r);
     } on ApiError catch (e) {
       if (mounted) setState(() => _err = e.message);

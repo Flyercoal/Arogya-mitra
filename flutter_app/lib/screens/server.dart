@@ -49,10 +49,17 @@ class _ServerScreenState extends State<ServerScreen> {
   Widget build(BuildContext context) {
     final t = AppScope.of(context).t;
     return AmScaffold(title: t('server_url'), children: [
-      const Text('Type the "Network" address that `npm run server` (or start.bat) prints on the laptop, '
-          'e.g. http://192.168.1.5:4000. The phone must be on the same Wi-Fi. '
-          'On the Android emulator use http://10.0.2.2:4000.'),
-      const SizedBox(height: 12),
+      const Text('The app uses the online server by default. To use a laptop server instead, type the '
+          '"Network" address that start.bat prints, e.g. http://192.168.1.5:4000 (same Wi-Fi only).'),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () => _url.text = kDefaultServer,
+          child: const Text('Use online server'),
+        ),
+      ),
+      const SizedBox(height: 4),
       TextField(controller: _url, keyboardType: TextInputType.url, autocorrect: false, decoration: InputDecoration(labelText: t('server_url'))),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : _save, child: const Text('Save & test')),

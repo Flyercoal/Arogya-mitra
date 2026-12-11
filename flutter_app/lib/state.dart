@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'i18n_strings.dart';
 
-const kDefaultServer = 'http://192.168.1.2:4000';
+// Live server on Render (free tier, data in Turso). For a laptop server on the
+// same Wi-Fi, change it in the app: Profile → Server address.
+const kDefaultServer = 'https://arogyamitra-aus4.onrender.com';
 
 class AppState extends ChangeNotifier {
   AppState(this._prefs) : api = Api(_prefs.getString('am_server') ?? kDefaultServer) {

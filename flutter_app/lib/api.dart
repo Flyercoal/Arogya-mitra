@@ -26,7 +26,8 @@ class Api {
     String path, {
     String method = 'GET',
     Object? body,
-    Duration timeout = const Duration(seconds: 15),
+    // Long enough for a free Render server to wake up (~50 s) after sleeping.
+    Duration timeout = const Duration(seconds: 75),
   }) async {
     final req = http.Request(method, Uri.parse('$baseUrl/api$path'));
     req.headers['Accept'] = 'application/json';
