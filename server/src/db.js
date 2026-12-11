@@ -252,8 +252,16 @@ CREATE TABLE IF NOT EXISTS ai_queries (
 
 // ---- small helpers -------------------------------------------------------
 // The libsql driver adds a `_metadata` field to each row; drop it so API responses stay the same.
+// Turso also re-writes table definitions and upper-cases column names that are SQL
+// keywords (clinics.plan comes back as "PLAN"). All our columns are lower-case, so
+// lower-case every key to keep row.plan working everywhere.
 const clean = (row) => {
-  if (row && typeof row === 'object' && '_metadata' in row) delete row._metadata;
+  if (!row || typeof row !== 'object') return row;
+  if ('_metadata' in row) delete row._metadata;
+  for (const k of Object.keys(row)) {
+    const low = k.toLowerCase();
+    if (k !== low) { row[low] = row[k]; delete row[k]; }
+  }
   return row;
 };
 export const one = (sql, ...p) => clean(db.prepare(sql).get(...p));
