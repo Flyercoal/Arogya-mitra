@@ -14,14 +14,25 @@ export default function Login() {
   const [f, setF] = useState({ name: '', phone: '', password: '', referral_code: '', lang });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [otpInfo, setOtpInfo] = useState(null); // { channel, demo_code, phone }
+  const [otp, setOtp] = useState('');
 
   const done = async (r) => { await login(r.token, r.user); router.back(); };
+  const sendOtp = async () => {
+    setBusy(true);
+    try {
+      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone } });
+      setOtpInfo({ ...r, phone: f.phone });
+      setOtp('');
+    } catch (e) { Alert.alert('', e.message); } finally { setBusy(false); }
+  };
   const submit = async () => {
+    if (mode === 'register' && !otpInfo) return sendOtp();
     setBusy(true);
     try {
       const r = mode === 'login'
         ? await api('/auth/login', { method: 'POST', body: { phone: f.phone, password: f.password } })
-        : await api('/auth/register', { method: 'POST', body: { ...f, role: 'patient' } });
+        : await api('/auth/register', { method: 'POST', body: { ...f, phone: otpInfo.phone, otp, role: 'patient' } });
       await done(r);
     } catch (e) { Alert.alert('', e.message); } finally { setBusy(false); }
   };
@@ -37,7 +48,7 @@ export default function Login() {
         <Chip label={t('register')} on={mode === 'register'} onPress={() => setMode('register')} />
       </Row>
       {mode === 'register' && <Field label={t('your_name')} value={f.name} onChangeText={(v) => setF({ ...f, name: v })} />}
-      <Field label={t('phone')} value={f.phone} onChangeText={(v) => setF({ ...f, phone: v })} keyboardType="phone-pad" maxLength={14} placeholder="10-digit mobile" />
+      <Field label={t('phone')} value={f.phone} onChangeText={(v) => setF({ ...f, phone: v })} editable={!(mode === 'register' && otpInfo)} keyboardType="phone-pad" maxLength={14} placeholder="10-digit mobile" />
       <Field label={t('password')} value={f.password} onChangeText={(v) => setF({ ...f, password: v })} secureTextEntry />
       {mode === 'register' && (
         <>
@@ -48,9 +59,21 @@ export default function Login() {
             <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: C.green, backgroundColor: agree ? C.green : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{agree && <T color={C.white} size={12} bold>✓</T>}</View>
             <T size={13} style={{ flex: 1 }}>I agree to the privacy policy. {t('privacy_note')}</T>
           </Pressable>
+          {otpInfo && (
+            <>
+              <T size={13} bold style={{ marginBottom: 8 }}>
+                {otpInfo.channel === 'sms' ? `${t('otp_sent')} ${otpInfo.phone}.` : `${t('demo_otp')} ${otpInfo.demo_code}`}
+              </T>
+              <Field label={t('otp_code')} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} autoComplete="sms-otp" textContentType="oneTimeCode" />
+              <Row gap={16} style={{ marginBottom: 12 }}>
+                <Pressable onPress={sendOtp} disabled={busy}><T color={C.green} bold>{t('resend_otp')}</T></Pressable>
+                <Pressable onPress={() => { setOtpInfo(null); setOtp(''); }}><T color={C.green} bold>{t('change_number')}</T></Pressable>
+              </Row>
+            </>
+          )}
         </>
       )}
-      <Btn title={mode === 'login' ? t('login') : t('register')} onPress={submit} disabled={busy || (mode === 'register' && !agree)} />
+      <Btn title={mode === 'login' ? t('login') : otpInfo ? t('verify_register') : t('send_otp')} onPress={submit} disabled={busy || (mode === 'register' && !agree)} />
 
       <Card tone="green" style={{ marginTop: 20 }}>
         <Eyebrow color={C.mustard}>{t('demo_accounts')}</Eyebrow>

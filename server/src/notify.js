@@ -60,6 +60,28 @@ export async function notify(userId, channel, body) {
   console.log(`[notify:${channel}:${status}] → ${to ?? 'n/a'} :: ${body}`);
 }
 
+/** SMS to a number with no account yet (sign-up OTP). Returns true if really sent by SMS.
+ *  The code itself is never written to the outbox, only a masked note. */
+export async function smsToPhone(phone, body, logBody = body) {
+  const to = e164(phone);
+  let status = 'logged';
+  let provider = 'local-log';
+  let error = null;
+  if (to && twilioEnabled.sms) {
+    provider = 'twilio';
+    try {
+      await sendTwilio('sms', to, body);
+      status = 'sent';
+    } catch (e) {
+      status = 'failed';
+      error = e.message;
+    }
+  }
+  run('INSERT INTO notifications (user_id, channel, to_phone, body, status, provider, error) VALUES (?,?,?,?,?,?,?)',
+    null, 'sms', to, logBody, status, provider, error);
+  return status === 'sent';
+}
+
 /** Booking confirmation goes out on SMS, plus WhatsApp if the user opted in. */
 export async function notifyUser(userId, body, { whatsapp = true } = {}) {
   const u = one('SELECT whatsapp_opt_in FROM users WHERE id = ?', userId);

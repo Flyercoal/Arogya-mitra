@@ -203,3 +203,7 @@ a.card { color: var(--ink); }
   .top-tools { width: 100%; justify-content: space-between; }
   .emergency { font-size: 0.8rem; }
 }
+
+/* text-style button (OTP resend / change number) */
+.link { background: none; border: 0; padding: 0; color: var(--green); text-decoration: underline; cursor: pointer; font: inherit; }
+.link:disabled { opacity: .5; cursor: default; }

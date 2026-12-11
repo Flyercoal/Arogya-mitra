@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { one, all, run, tx, todayStr, nowHM, addDays } from '../db.js';
 import { hashPassword, verifyPassword, createSession, makeReferralCode, requireAuth, publicUser, bad, notFound, HttpError } from '../auth.js';
-import { notifyUser, notify } from '../notify.js';
+import { notifyUser, notify, smsToPhone, twilioEnabled } from '../notify.js';
 import { PLANS, PREMIUM_PRICE, computeSlots } from './public.js';
 import { LANGUAGES } from '../symptoms.js';
 import { VITAL_KINDS, VITAL_META, VITAL_RANGES, SUGAR_CONTEXTS, vitalOut } from '../vitals.js';
@@ -16,15 +16,58 @@ const requirePremium = (req, _res, next) => {
 const phoneOk = (p) => /^\d{10}$/.test(String(p || '').replace(/\D/g, '').slice(-10));
 const normPhone = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 
+// ---- Sign-up OTP ----------------------------------------------------------------
+// A 6-digit code proves the person owns the mobile number. With Twilio keys it goes
+// by SMS; without them (pilot / demo) the code is returned in the response and shown
+// on screen, clearly labelled as a demo code. OTP_REQUIRED=off turns the check off.
+const OTP_REQUIRED = process.env.OTP_REQUIRED !== 'off';
+const OTP_TTL_MS = 5 * 60_000;
+const OTP_RESEND_MS = 30_000;
+const OTP_MAX_TRIES = 5;
+const otpHash = (phone, code) => crypto.createHash('sha256').update(`${phone}:${code}:arogyamitra-otp`).digest('hex');
+
+r.post('/auth/otp', async (req, res) => {
+  const { phone } = req.body || {};
+  if (!phoneOk(phone)) throw bad('Please enter a valid 10-digit mobile number.');
+  const ph = normPhone(phone);
+  if (one('SELECT id FROM users WHERE phone = ?', ph)) throw bad('This mobile number is already registered. Please log in.');
+  const now = Date.now();
+  const prev = one('SELECT sent_at FROM otp_codes WHERE phone = ?', ph);
+  if (prev && now - prev.sent_at < OTP_RESEND_MS) {
+    throw new HttpError(429, `Please wait ${Math.ceil((OTP_RESEND_MS - (now - prev.sent_at)) / 1000)} seconds before asking for a new OTP.`);
+  }
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  run(`INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?,?,?,0,?)
+       ON CONFLICT(phone) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_at=excluded.sent_at`,
+    ph, otpHash(ph, code), now + OTP_TTL_MS, now);
+  const sent = await smsToPhone(ph, `ArogyaMitra: your sign-up OTP is ${code}. It is valid for 5 minutes. Do not share it with anyone.`,
+    'ArogyaMitra: sign-up OTP sent (code hidden).');
+  if (twilioEnabled.sms && !sent) throw new HttpError(502, 'Could not send the SMS right now. Please try again in a minute.');
+  res.json({ ok: true, expires_in: OTP_TTL_MS / 1000, channel: sent ? 'sms' : 'demo', ...(sent ? {} : { demo_code: code }) });
+});
+
+function checkOtp(ph, code) {
+  const row = one('SELECT * FROM otp_codes WHERE phone = ?', ph);
+  if (!row) throw bad('Please tap "Send OTP" first.');
+  if (row.expires_at < Date.now()) throw bad('This OTP has expired. Please ask for a new one.');
+  if (row.attempts >= OTP_MAX_TRIES) throw bad('Too many wrong tries. Please ask for a new OTP.');
+  if (!/^\d{6}$/.test(String(code || '').trim()) || otpHash(ph, String(code).trim()) !== row.code_hash) {
+    run('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?', ph);
+    const left = OTP_MAX_TRIES - row.attempts - 1;
+    throw bad(left > 0 ? `Wrong OTP. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Too many wrong tries. Please ask for a new OTP.');
+  }
+}
+
 // ---- Auth -------------------------------------------------------------------
 r.post('/auth/register', (req, res) => {
-  const { name, phone, password, role = 'patient', lang = 'en', referral_code } = req.body || {};
+  const { name, phone, password, role = 'patient', lang = 'en', referral_code, otp } = req.body || {};
   if (!name || String(name).trim().length < 2) throw bad('Please enter your name.');
   if (!phoneOk(phone)) throw bad('Please enter a valid 10-digit mobile number.');
   if (!password || String(password).length < 6) throw bad('Password must be at least 6 characters.');
   if (!['patient', 'clinic'].includes(role)) throw bad('Invalid account type.');
   const ph = normPhone(phone);
   if (one('SELECT id FROM users WHERE phone = ?', ph)) throw bad('This mobile number is already registered. Please log in.');
+  if (OTP_REQUIRED) checkOtp(ph, otp);
 
   const user = tx(() => {
     let referrer = null;
@@ -45,6 +88,7 @@ r.post('/auth/register', (req, res) => {
       run('UPDATE users SET premium_until = ? WHERE id = ?', addDays(base, 30), referrer.id);
     }
     run('INSERT INTO consents (user_id, kind, granted) VALUES (?,?,1)', id, 'terms_privacy');
+    run('DELETE FROM otp_codes WHERE phone = ?', ph); // one use only
     return one('SELECT * FROM users WHERE id = ?', id);
   });
   notify(user.id, 'in_app', `Welcome to ArogyaMitra, ${user.name}!`).catch(() => {});

@@ -43,8 +43,25 @@ assert.ok(!all.data.clinics.some((c) => c.name === 'New Life Clinic')); ok('pend
 const hi = await api('GET', '/clinics?language=bn');
 assert.ok(hi.data.clinics.every((c) => c.languages.includes('bn'))); ok('language filter');
 
-const reg = await api('POST', '/auth/register', { name: 'Test User', phone: '9876543210', password: 'secret1', referral_code: (await api('POST', '/auth/login', { phone: '9000000002', password: 'patient123' })).data.user.referral_code });
+// sign-up OTP
+const regBody = { name: 'Test User', phone: '9876543210', password: 'secret1', referral_code: (await api('POST', '/auth/login', { phone: '9000000002', password: 'patient123' })).data.user.referral_code };
+assert.equal((await api('POST', '/auth/register', regBody)).status, 400); ok('register needs OTP');
+const otp1 = await api('POST', '/auth/otp', { phone: '9876543210' });
+assert.equal(otp1.status, 200);
+assert.equal(otp1.data.channel, 'demo');
+assert.match(otp1.data.demo_code, /^\d{6}$/); ok('OTP issued (demo code without Twilio)');
+assert.equal((await api('POST', '/auth/otp', { phone: '9876543210' })).status, 429); ok('OTP resend cool-down');
+assert.equal((await api('POST', '/auth/otp', { phone: '9000000002' })).status, 400); ok('OTP refused for registered number');
+const wrong = String((Number(otp1.data.demo_code) + 1) % 1_000_000).padStart(6, '0');
+const bad1 = await api('POST', '/auth/register', { ...regBody, otp: wrong });
+assert.equal(bad1.status, 400);
+assert.match(bad1.data.error, /Wrong OTP/); ok('wrong OTP rejected');
+const notesOtp = await api('POST', '/auth/login', { phone: '9000000001', password: 'admin123' });
+const outbox = await api('GET', '/admin/notifications', null, notesOtp.data.token);
+assert.ok(!outbox.data.notifications.some((n) => n.body.includes(otp1.data.demo_code)), 'OTP must not be stored in the outbox'); ok('OTP code not stored in outbox');
+const reg = await api('POST', '/auth/register', { ...regBody, otp: otp1.data.demo_code });
 assert.equal(reg.status, 201);
+assert.equal((await api('POST', '/auth/register', { ...regBody, phone: '9876543210', otp: otp1.data.demo_code })).status, 400); ok('register with OTP; OTP single use');
 assert.ok(reg.data.user.premium, 'referral grants premium trial'); ok('register with referral → premium trial');
 const T = reg.data.token;
 
@@ -153,7 +170,8 @@ const up = await api('POST', '/clinic/plan', { plan: 'pro' }, CT);
 assert.equal(up.data.clinic.plan, 'pro'); ok('upgrade plan (mock payment)');
 
 // new clinic signup → admin verify
-const nc = await api('POST', '/auth/register', { name: 'Dr New', phone: '9123456780', password: 'secret1', role: 'clinic' });
+const ncOtp = await api('POST', '/auth/otp', { phone: '9123456780' });
+const nc = await api('POST', '/auth/register', { name: 'Dr New', phone: '9123456780', password: 'secret1', role: 'clinic', otp: ncOtp.data.demo_code });
 const ncp = await api('POST', '/clinic', { name: 'Test Clinic', specialty: 'ent', lat: 26.86, lng: 80.94, open_time: '09:00', close_time: '13:00', slot_minutes: 15 }, nc.data.token);
 assert.equal(ncp.data.clinic.status, 'pending');
 const ad = await api('POST', '/auth/login', { phone: '9000000001', password: 'admin123' });

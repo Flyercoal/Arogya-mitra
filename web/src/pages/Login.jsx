@@ -19,6 +19,17 @@ export default function Login() {
   const [f, setF] = useState({ name: '', phone: '', password: '', role: params.get('role') || 'patient', referral_code: '', lang });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [otpInfo, setOtpInfo] = useState(null); // { channel, demo_code, phone }
+  const [otp, setOtp] = useState('');
+
+  const sendOtp = async () => {
+    setBusy(true);
+    try {
+      const r = await api('/auth/otp', { method: 'POST', body: { phone: f.phone } });
+      setOtpInfo({ ...r, phone: f.phone });
+      setOtp('');
+    } catch (err) { toast(err.message, 'err'); } finally { setBusy(false); }
+  };
 
   const go = (u) => {
     const next = params.get('next');
@@ -26,11 +37,12 @@ export default function Login() {
   };
   const submit = async (e) => {
     e.preventDefault();
+    if (mode === 'register' && !otpInfo) return sendOtp();
     setBusy(true);
     try {
       const r = mode === 'login'
         ? await api('/auth/login', { method: 'POST', body: { phone: f.phone, password: f.password } })
-        : await api('/auth/register', { method: 'POST', body: f });
+        : await api('/auth/register', { method: 'POST', body: { ...f, otp } });
       await login(r.token, r.user);
       go(r.user);
     } catch (err) { toast(err.message, 'err'); } finally { setBusy(false); }
@@ -57,7 +69,7 @@ export default function Login() {
             <div className="field"><label>{t('your_name')}</label><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           </>
         )}
-        <div className="field"><label>{t('phone')}</label><input required inputMode="numeric" maxLength={14} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile" /></div>
+        <div className="field"><label>{t('phone')}</label><input required inputMode="numeric" maxLength={14} value={f.phone} readOnly={mode === 'register' && !!otpInfo} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile" /></div>
         <div className="field"><label>{t('password')}</label><input required type="password" minLength={6} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
         {mode === 'register' && (
           <>
@@ -68,9 +80,27 @@ export default function Login() {
               {f.role === 'patient' && <div className="field"><label>{t('referral_optional')}</label><input value={f.referral_code} onChange={(e) => setF({ ...f, referral_code: e.target.value.toUpperCase() })} /></div>}
             </div>
             <label className="check" style={{ marginBottom: '1rem' }}><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required /> I agree to the privacy policy. {t('privacy_note')}</label>
+            {otpInfo && (
+              <div className="field">
+                <p className="small" style={{ margin: '0 0 .4rem' }}>
+                  {otpInfo.channel === 'sms'
+                    ? <>{t('otp_sent')} <b>{otpInfo.phone}</b>.</>
+                    : <>{t('demo_otp')} <b style={{ letterSpacing: 2 }}>{otpInfo.demo_code}</b></>}
+                </p>
+                <label>{t('otp_code')}</label>
+                <input required autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}"
+                  value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} />
+                <div className="row" style={{ gap: '1rem', marginTop: '.4rem' }}>
+                  <button type="button" className="link small" disabled={busy} onClick={sendOtp}>{t('resend_otp')}</button>
+                  <button type="button" className="link small" onClick={() => { setOtpInfo(null); setOtp(''); }}>{t('change_number')}</button>
+                </div>
+              </div>
+            )}
           </>
         )}
-        <button className="btn block" disabled={busy || (mode === 'register' && !agree)}>{mode === 'login' ? t('login') : t('register')}</button>
+        <button className="btn block" disabled={busy || (mode === 'register' && !agree)}>
+          {mode === 'login' ? t('login') : otpInfo ? t('verify_register') : t('send_otp')}
+        </button>
       </form>
 
       <div className="card green">

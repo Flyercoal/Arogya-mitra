@@ -52,6 +52,8 @@ const en = {
   vital_status: 'Status', latest: 'Latest', trend: 'Trend', readings: 'Readings', no_readings: 'No readings yet. Add your first one.', reference_ranges: 'Usual ranges',
   vitals_note: 'Ranges are general adult guidance, not a diagnosis. Your doctor may set different targets for you.',
   vitals_caregiver_note: 'Caregivers you share with are alerted about high or low readings.', last_30d: 'last 30 days', last_90d: 'last 90 days',
+  send_otp: 'Send OTP', otp_code: 'OTP (6 digits)', verify_register: 'Verify & create account', resend_otp: 'Resend OTP',
+  otp_sent: 'OTP sent by SMS to', demo_otp: 'Demo mode (no SMS service): your OTP is', change_number: 'Change number',
   health_info: 'Trusted health information', listen: 'Listen', stop: 'Stop', text_size: 'Text size', reviewed_by: 'Reviewed by',
   min_read: 'min read', read_more: 'Read', all_topics: 'All topics', not_advice: 'Information only — not a substitute for a doctor’s advice.',
   ai_title: 'Not sure which doctor to see?', ai_intro: 'Describe what you feel. Our helper suggests the right kind of doctor and nearby verified clinics. It never diagnoses.',
@@ -142,6 +144,8 @@ const hi = {
   vital_status: 'स्थिति', latest: 'नवीनतम', trend: 'ट्रेंड', readings: 'रीडिंग', no_readings: 'अभी कोई रीडिंग नहीं। पहली रीडिंग जोड़ें।', reference_ranges: 'सामान्य सीमा',
   vitals_note: 'ये सीमाएँ वयस्कों के लिए सामान्य जानकारी हैं, निदान नहीं। आपके डॉक्टर आपके लिए अलग लक्ष्य तय कर सकते हैं।',
   vitals_caregiver_note: 'ज़्यादा या कम रीडिंग पर आपके देखभालकर्ताओं को सूचना जाती है।', last_30d: 'पिछले 30 दिन', last_90d: 'पिछले 90 दिन',
+  send_otp: 'OTP भेजें', otp_code: 'OTP (6 अंक)', verify_register: 'पुष्टि करें और खाता बनाएँ', resend_otp: 'OTP दोबारा भेजें',
+  otp_sent: 'SMS से OTP भेजा गया:', demo_otp: 'डेमो मोड (SMS सेवा नहीं): आपका OTP है', change_number: 'नंबर बदलें',
 };
 
 const bn = {

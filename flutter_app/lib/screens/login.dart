@@ -24,24 +24,46 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _referral = TextEditingController();
+  final _otp = TextEditingController();
   String? _lang;
+  Map<String, dynamic>? _otpInfo; // {channel, demo_code}
+  String? _otpPhone;
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _password, _referral]) {
+    for (final c in [_name, _phone, _password, _referral, _otp]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  Future<void> _sendOtp() async {
+    final app = AppScope.read(context);
+    setState(() => _busy = true);
+    try {
+      final r = await app.api('/auth/otp', method: 'POST', body: {'phone': _phone.text});
+      _otp.clear();
+      setState(() {
+        _otpInfo = Map<String, dynamic>.from(r as Map);
+        _otpPhone = _phone.text;
+      });
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit([String? phone, String? password]) async {
+    if (_register && phone == null && _otpInfo == null) return _sendOtp();
     final app = AppScope.read(context);
     setState(() => _busy = true);
     try {
       final r = (_register && phone == null)
           ? await app.api('/auth/register', method: 'POST', body: {
               'name': _name.text,
-              'phone': _phone.text,
+              'phone': _otpPhone ?? _phone.text,
+              'otp': _otp.text.trim(),
               'password': _password.text,
               'referral_code': _referral.text.trim().isEmpty ? null : _referral.text.trim(),
               'lang': _lang ?? app.lang,
@@ -72,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(controller: _name, decoration: InputDecoration(labelText: t('your_name'))),
         const SizedBox(height: 12),
       ],
-      TextField(controller: _phone, keyboardType: TextInputType.phone, maxLength: 14, decoration: InputDecoration(labelText: t('phone'), hintText: '10-digit mobile', counterText: '')),
+      TextField(controller: _phone, readOnly: _register && _otpInfo != null, keyboardType: TextInputType.phone, maxLength: 14, decoration: InputDecoration(labelText: t('phone'), hintText: '10-digit mobile', counterText: '')),
       const SizedBox(height: 12),
       TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: t('password'))),
       const SizedBox(height: 12),
@@ -92,10 +114,36 @@ class _LoginScreenState extends State<LoginScreen> {
           activeColor: C.green,
           title: Text('I agree to the privacy policy. ${t('privacy_note')}', style: const TextStyle(fontSize: 13)),
         ),
+        if (_otpInfo != null) ...[
+          Text(
+            _otpInfo!['channel'] == 'sms' ? '${t('otp_sent')} $_otpPhone.' : '${t('demo_otp')} ${_otpInfo!['demo_code']}',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _otp,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            decoration: InputDecoration(labelText: t('otp_code'), counterText: ''),
+          ),
+          Row(children: [
+            TextButton(onPressed: _busy ? null : _sendOtp, child: Text(t('resend_otp'))),
+            TextButton(
+              onPressed: () => setState(() {
+                _otpInfo = null;
+                _otpPhone = null;
+                _otp.clear();
+              }),
+              child: Text(t('change_number')),
+            ),
+          ]),
+        ],
       ],
       FilledButton(
         onPressed: _busy || (_register && !_agree) ? null : () => _submit(),
-        child: Text(_register ? t('register') : t('login')),
+        child: Text(!_register ? t('login') : _otpInfo == null ? t('send_otp') : t('verify_register')),
       ),
       const SizedBox(height: 20),
       AppCard(
