@@ -59,7 +59,7 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`  Local:   http://localhost:${PORT}/api/health`);
   for (const ip of ips) console.log(`  Network: http://${ip}:${PORT}   <- use this in the Android app`);
   console.log(`  AI routing: ${ai.engine === 'claude' ? `Claude (${ai.model})` : 'local rules (set ANTHROPIC_API_KEY to enable Claude)'}`);
-  console.log(`  AI doctor: ${consultStatus().ai ? 'Groq (talking consultation + face check)' : 'rule-based only (set GROQ_API_KEY for full consultation)'}`);
+  console.log(`  AI doctor: ${consultStatus().ai ? `Groq (talking consultation + face check), ${consultStatus().face === 'simli' ? 'photo-real Simli face' : '3D face'}` : 'rule-based only (set GROQ_API_KEY for full consultation)'}`);
   console.log(`  SMS/WhatsApp: ${twilioEnabled.sms || twilioEnabled.whatsapp ? 'Twilio' : 'local outbox (no Twilio keys)'}`);
   if (fs.existsSync(webDist)) console.log(`  Website: http://localhost:${PORT}/`);
   console.log('');

@@ -43,7 +43,7 @@ r.get('/health', (_req, res) => {
       whatsapp: twilioEnabled.whatsapp ? 'twilio' : 'local-log',
       payments: 'mock',
       email_otp: emailEnabled ? 'brevo' : 'demo-code',
-      ai_doctor: consultStatus().engine,
+      ai_doctor: consultStatus().engine, ai_doctor_face: consultStatus().face,
       database: DB_KIND === 'turso' ? 'turso-cloud' : 'local-file',
       video: 'jitsi-meet (public links)',
     },

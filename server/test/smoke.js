@@ -13,7 +13,7 @@ process.env.AI_ENABLED = 'false';
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
 // ...and never send real SMS (uses the on-screen demo OTP instead).
-for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_') || k === 'BREVO_API_KEY' || k === 'GROQ_API_KEY') delete process.env[k];
+for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_') || k === 'BREVO_API_KEY' || k === 'GROQ_API_KEY' || k === 'SIMLI_API_KEY') delete process.env[k];
 await import('../src/index.js');
 await new Promise((r) => setTimeout(r, 400));
 
@@ -205,6 +205,8 @@ assert.equal(ce.data.urgency, 'emergency'); assert.equal(ce.data.clinics.length,
 assert.equal((await api('POST', '/consult/chat', { history: [{ role: 'doctor', text: 'hi' }], consent: true }, T)).status, 400); ok('consult needs a patient message');
 assert.equal((await api('POST', '/consult/tts', { text: 'hello', voice: 'en-US-Fake' }, T)).status, 400); ok('consult rejects unknown voice');
 assert.equal((await api('POST', '/consult/face', { image: 'data:image/jpeg;base64,AAAA', consent: true }, T)).status, 503); ok('face check off without AI key');
+assert.equal((await api('POST', '/consult/simli-token', { doctor: 'priya' }, T)).status, 404);
+assert.equal(cc.data.face, '3d'); ok('photo-real face off without Simli key → 3D doctor');
 
 const exp = await api('GET', '/me/export', null, T);
 assert.ok(exp.data.bookings.length >= 1);

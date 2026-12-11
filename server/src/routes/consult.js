@@ -4,7 +4,7 @@ import { all, run } from '../db.js';
 import { requireAuth, bad, HttpError } from '../auth.js';
 import { clinicOut } from './public.js';
 import {
-  DOCTORS, ALLOWED_VOICES, CONSULT_DISCLAIMER, consultStatus, consultTurn, faceCheck, transcribe, synthesize,
+  DOCTORS, ALLOWED_VOICES, CONSULT_DISCLAIMER, consultStatus, consultTurn, faceCheck, transcribe, synthesize, simliToken,
 } from '../consult.js';
 
 const r = Router();
@@ -39,10 +39,20 @@ const langOf = (v) => (v === 'hi' ? 'hi' : 'en');
 r.get('/config', (_req, res) => {
   res.json({
     ...consultStatus(),
-    doctors: Object.fromEntries(Object.entries(DOCTORS).map(([id, d]) => [id, { name: d.name, avatar: d.avatar, voices: d.voices }])),
+    doctors: Object.fromEntries(Object.entries(DOCTORS).map(([id, d]) => [id, { name: d.name, avatar: d.avatar, voices: d.voices, poster: d.poster }])),
     disclaimer: CONSULT_DISCLAIMER,
     emergency_number: '112',
   });
+});
+
+r.post('/simli-token', requireAuth, limit, async (req, res) => {
+  if (consultStatus().face !== 'simli') throw new HttpError(404, 'Photo-real face is not set up.');
+  try {
+    res.json({ session_token: await simliToken(String(req.body?.doctor || 'priya')) });
+  } catch (e) {
+    console.warn('[consult] simli failed:', e.message);
+    throw new HttpError(502, 'Photo-real doctor is busy. Using the 3D doctor.');
+  }
 });
 
 r.post('/tts', requireAuth, limit, async (req, res) => {

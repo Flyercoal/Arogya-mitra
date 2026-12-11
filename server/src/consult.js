@@ -24,7 +24,8 @@ const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
 const WHISPER_MODEL = process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3';
 const GROQ = 'https://api.groq.com/openai/v1';
 
-export const consultStatus = () => ({ ai: !!GROQ_KEY, engine: GROQ_KEY ? 'groq' : 'rules' });
+const SIMLI_KEY = (process.env.SIMLI_API_KEY || '').trim();
+export const consultStatus = () => ({ ai: !!GROQ_KEY, engine: GROQ_KEY ? 'groq' : 'rules', face: SIMLI_KEY ? 'simli' : '3d' });
 
 // The two doctors: 3D model (served by the website) + English / Hindi neural voices.
 export const DOCTORS = {
@@ -40,6 +41,8 @@ export const DOCTORS = {
       view: { cameraDistance: -0.3, cameraY: -0.08 },
     },
     voices: { en: 'en-IN-NeerjaExpressiveNeural|-3%|+0Hz', hi: 'hi-IN-SwaraNeural|-4%|+0Hz' },
+    poster: '/img/faces/priya.jpg', // the Simli face's own still
+    simli_face: '8b1a04c8-b548-452f-bf7f-04907ea9720f', // Simli preset "Lina"
   },
   arjun: {
     name: 'Dr. Arjun',
@@ -53,6 +56,8 @@ export const DOCTORS = {
       view: { cameraDistance: -0.3, cameraY: 0.22 },
     },
     voices: { en: 'en-IN-PrabhatNeural|-2%|+2Hz', hi: 'hi-IN-MadhurNeural|-3%|+2Hz' },
+    poster: '/img/faces/arjun.jpg',
+    simli_face: '99767950-9d68-4783-a305-9118006d3363', // Simli preset "Mateo"
   },
 };
 export const ALLOWED_VOICES = new Set(Object.values(DOCTORS).flatMap((d) => Object.values(d.voices)));
@@ -278,4 +283,21 @@ export async function synthesize(text, voice) {
   TTS_CACHE.set(key, result);
   while (TTS_CACHE.size > 60) TTS_CACHE.delete(TTS_CACHE.keys().next().value);
   return result;
+}
+
+// ---------------------------------------------------------------- photo-real face (Simli)
+/** Short-lived Simli session token; the API key never leaves the server. */
+export async function simliToken(doctorId) {
+  if (!SIMLI_KEY) throw new Error('not configured');
+  const doc = DOCTORS[doctorId];
+  if (!doc) throw new Error('unknown doctor');
+  const faceId = (process.env[`SIMLI_FACE_${doctorId.toUpperCase()}`] || '').trim() || doc.simli_face;
+  const r = await fetch('https://api.simli.ai/compose/token', {
+    method: 'POST',
+    headers: { 'x-simli-api-key': SIMLI_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ faceId, handleSilence: true, maxSessionLength: 1200, maxIdleTime: 180 }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) throw new Error(`Simli ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return (await r.json()).session_token;
 }
