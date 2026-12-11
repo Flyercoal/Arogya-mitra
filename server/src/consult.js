@@ -90,6 +90,9 @@ async function chatJson(model, messages, { temperature = 0.4, maxTokens = 1500 }
 }
 
 const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+// Safety net: remedies must be household care only, so drop anything that names a medicine.
+const DRUG_RE = /paracetamol|acetaminophen|ibuprofen|aspirin|diclofenac|nimesulide|crocin|dolo|calpol|combiflam|antibiotic|amoxicillin|azithromycin|cetirizine|antacid|tablet|capsule|syrup|injection|\bmg\b|painkiller|पैरासिटामोल|गोली|दवा|टैबलेट|सिरप|इंजेक्शन|एंटीबायोटिक/i;
+export const safeRemedies = (list) => list.filter((x) => !DRUG_RE.test(x));
 const strList = (v, n = 6) => (Array.isArray(v) ? v.map((x) => str(x, 240)).filter(Boolean).slice(0, n) : []);
 
 // ---------------------------------------------------------------- conversation
@@ -103,7 +106,7 @@ How to talk:
 
 Hard safety rules:
 - You are an AI, not a doctor. Never claim a diagnosis or certainty. Use words like "often", "can be", "commonly linked to".
-- Never prescribe medicines, antibiotics, injections or doses. Never tell anyone to stop their current medicines.
+- Never name or suggest any medicine, tablet, syrup, painkiller or fever reducer (not even paracetamol), antibiotics, injections or doses, in reply or in remedies. Only household and lifestyle care. Never tell anyone to stop their current medicines.
 - Home remedies must be safe, simple household measures (rest, fluids, ORS, warm salt-water gargle, steam, light food, cold compress, etc.).
 - Children under 5, pregnancy, people over 65, or symptoms lasting more than 3 days: advise seeing a doctor soon (urgency "soon" at least).
 - Possible emergency (chest pain, breathing trouble, fainting, stroke signs, heavy bleeding, seizures, poisoning, suicidal thoughts, severe injury): urgency "emergency", tell them to call 112 now.
@@ -150,7 +153,7 @@ export async function consultTurn(history, lang = 'en', face = null) {
         urgency: ['emergency', 'soon', 'routine'].includes(r.urgency) ? r.urgency : 'routine',
         specialty: SPECIALTIES.includes(r.specialty) ? r.specialty : 'general',
         possible_causes: strList(r.possible_causes, 4),
-        remedies: strList(r.remedies, 6),
+        remedies: safeRemedies(strList(r.remedies, 8)).slice(0, 6),
         red_flags: strList(r.red_flags, 5),
         see_doctor_when: str(r.see_doctor_when, 400),
       };
