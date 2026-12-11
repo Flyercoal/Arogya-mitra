@@ -12,3 +12,4 @@ flutter_app/android/app/*.jks
 *.keystore
 *.log
 *.apk
+mobile/.git-expo-backup/

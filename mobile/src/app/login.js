@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+import { router } from 'expo-router';
+import { api } from '../lib/api';
+import { useApp } from '../lib/store';
+import { Btn, C, Card, Chip, Eyebrow, Field, H1, Muted, Row, Screen, T } from '../lib/ui';
+import { UI_LANGS } from '../i18n';
+
+const DEMO = [['Riya (patient, Premium)', '9000000002', 'patient123'], ['Aman (caregiver)', '9000000004', 'care123']];
+
+export default function Login() {
+  const { t, login, lang } = useApp();
+  const [mode, setMode] = useState('login');
+  const [f, setF] = useState({ name: '', phone: '', password: '', referral_code: '', lang });
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const done = async (r) => { await login(r.token, r.user); router.back(); };
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const r = mode === 'login'
+        ? await api('/auth/login', { method: 'POST', body: { phone: f.phone, password: f.password } })
+        : await api('/auth/register', { method: 'POST', body: { ...f, role: 'patient' } });
+      await done(r);
+    } catch (e) { Alert.alert('', e.message); } finally { setBusy(false); }
+  };
+  const demo = async (phone, password) => {
+    try { await done(await api('/auth/login', { method: 'POST', body: { phone, password } })); } catch (e) { Alert.alert('', e.message); }
+  };
+
+  return (
+    <Screen stack>
+      <H1>{mode === 'login' ? t('login') : t('register')}</H1>
+      <Row gap={6} style={{ marginBottom: 14 }}>
+        <Chip label={t('login')} on={mode === 'login'} onPress={() => setMode('login')} />
+        <Chip label={t('register')} on={mode === 'register'} onPress={() => setMode('register')} />
+      </Row>
+      {mode === 'register' && <Field label={t('your_name')} value={f.name} onChangeText={(v) => setF({ ...f, name: v })} />}
+      <Field label={t('phone')} value={f.phone} onChangeText={(v) => setF({ ...f, phone: v })} keyboardType="phone-pad" maxLength={14} placeholder="10-digit mobile" />
+      <Field label={t('password')} value={f.password} onChangeText={(v) => setF({ ...f, password: v })} secureTextEntry />
+      {mode === 'register' && (
+        <>
+          <Muted style={{ marginBottom: 6 }}>{t('language')}</Muted>
+          <Row wrap gap={6} style={{ marginBottom: 12 }}>{UI_LANGS.map((l) => <Chip key={l.code} label={l.name} on={f.lang === l.code} onPress={() => setF({ ...f, lang: l.code })} />)}</Row>
+          <Field label={t('referral_optional')} value={f.referral_code} onChangeText={(v) => setF({ ...f, referral_code: v.toUpperCase() })} autoCapitalize="characters" />
+          <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: C.green, backgroundColor: agree ? C.green : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{agree && <T color={C.white} size={12} bold>✓</T>}</View>
+            <T size={13} style={{ flex: 1 }}>I agree to the privacy policy. {t('privacy_note')}</T>
+          </Pressable>
+        </>
+      )}
+      <Btn title={mode === 'login' ? t('login') : t('register')} onPress={submit} disabled={busy || (mode === 'register' && !agree)} />
+
+      <Card tone="green" style={{ marginTop: 20 }}>
+        <Eyebrow color={C.mustard}>{t('demo_accounts')}</Eyebrow>
+        {DEMO.map(([label, phone, pw]) => (
+          <Pressable key={phone} onPress={() => demo(phone, pw)} style={{ paddingVertical: 10, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }}>
+            <T color={C.white} bold>{label}</T>
+            <T size={12} color={C.cream}>{phone} / {pw}</T>
+          </Pressable>
+        ))}
+      </Card>
+      <Muted size={12}>Clinics and the ops team use the website portal.</Muted>
+    </Screen>
+  );
+}
