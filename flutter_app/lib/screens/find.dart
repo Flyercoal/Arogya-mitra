@@ -43,6 +43,27 @@ class _FindScreenState extends State<FindScreen> {
     return AmScaffold(showBar: false, onRefresh: () => app.loadMeta(), children: [
       Eyebrow(t('app_name')),
       H1(t('hero_title')),
+      // AI Doctor: talking 3D doctor with voice + camera, opened in the phone's browser
+      // (already logged in through the link), where mic, camera and 3D work best.
+      AppCard(
+        color: C.terra,
+        onTap: () {
+          final tok = app.api.token;
+          final hash = tok == null ? 'lang=${app.lang}' : 'token=${Uri.encodeComponent(tok)}&lang=${app.lang}';
+          openUrl('${app.api.baseUrl}/consult#$hash');
+        },
+        child: Row(children: [
+          const Text('🩺', style: TextStyle(fontSize: 30)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t('consult_title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+              Text(t('consult_point1'), style: const TextStyle(color: Colors.white, fontSize: 12)),
+            ]),
+          ),
+          const Icon(Icons.open_in_new, color: Colors.white),
+        ]),
+      ),
       AppCard(
         color: C.green,
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiScreen())),

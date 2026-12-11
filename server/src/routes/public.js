@@ -4,6 +4,8 @@ import { SPECIALTIES, LANGUAGES, INSURANCE, matchSpecialties, haversineKm, isEme
 import { routeSymptoms, DISCLAIMER, aiStatus } from '../ai.js';
 import { bad, notFound } from '../auth.js';
 import { twilioEnabled } from '../notify.js';
+import { emailEnabled } from '../email.js';
+import { consultStatus } from '../consult.js';
 
 const r = Router();
 
@@ -40,6 +42,8 @@ r.get('/health', (_req, res) => {
       sms: twilioEnabled.sms ? 'twilio' : 'local-log',
       whatsapp: twilioEnabled.whatsapp ? 'twilio' : 'local-log',
       payments: 'mock',
+      email_otp: emailEnabled ? 'brevo' : 'demo-code',
+      ai_doctor: consultStatus().engine,
       database: DB_KIND === 'turso' ? 'turso-cloud' : 'local-file',
       video: 'jitsi-meet (public links)',
     },

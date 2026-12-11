@@ -13,7 +13,7 @@ process.env.AI_ENABLED = 'false';
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
 // ...and never send real SMS (uses the on-screen demo OTP instead).
-for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_') || k === 'BREVO_API_KEY') delete process.env[k];
+for (const k of Object.keys(process.env)) if (k.startsWith('TWILIO_') || k === 'BREVO_API_KEY' || k === 'GROQ_API_KEY') delete process.env[k];
 await import('../src/index.js');
 await new Promise((r) => setTimeout(r, 400));
 
@@ -190,6 +190,21 @@ assert.ok(ast.data.appointments_kept_rate !== undefined); ok('admin impact stats
 
 const forbidden = await api('GET', '/admin/stats', null, T);
 assert.equal(forbidden.status, 403); ok('role checks');
+
+// AI Doctor (no Groq key in tests → rule-based fallback, no network)
+const cc = await api('GET', '/consult/config');
+assert.equal(cc.status, 200);
+assert.ok(cc.data.doctors.priya && cc.data.doctors.arjun && cc.data.ai === false); ok('consult config');
+assert.equal((await api('POST', '/consult/chat', { history: [{ role: 'patient', text: 'fever' }] })).status, 401); ok('consult needs login');
+const cr = await api('POST', '/consult/chat', { history: [{ role: 'patient', text: 'I have tooth pain since two days' }], lang: 'en', consent: true, lat: 26.85, lng: 80.95 }, T);
+assert.equal(cr.status, 200);
+assert.equal(cr.data.stage, 'advice'); assert.equal(cr.data.specialty, 'dental');
+assert.ok(cr.data.clinics.length >= 1 && cr.data.disclaimer); ok('consult rules fallback → dental + nearby clinics');
+const ce = await api('POST', '/consult/chat', { history: [{ role: 'patient', text: 'severe chest pain and cannot breathe' }], lang: 'hi', consent: true }, T);
+assert.equal(ce.data.urgency, 'emergency'); assert.equal(ce.data.clinics.length, 0); ok('consult emergency → 112');
+assert.equal((await api('POST', '/consult/chat', { history: [{ role: 'doctor', text: 'hi' }], consent: true }, T)).status, 400); ok('consult needs a patient message');
+assert.equal((await api('POST', '/consult/tts', { text: 'hello', voice: 'en-US-Fake' }, T)).status, 400); ok('consult rejects unknown voice');
+assert.equal((await api('POST', '/consult/face', { image: 'data:image/jpeg;base64,AAAA', consent: true }, T)).status, 503); ok('face check off without AI key');
 
 const exp = await api('GET', '/me/export', null, T);
 assert.ok(exp.data.bookings.length >= 1);

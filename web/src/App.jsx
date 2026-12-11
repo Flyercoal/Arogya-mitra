@@ -12,6 +12,7 @@ import Reminders from './pages/Reminders.jsx';
 import Vitals from './pages/Vitals.jsx';
 import Health, { Article } from './pages/Health.jsx';
 import AiHelper from './pages/AiHelper.jsx';
+import Consult from './pages/Consult.jsx';
 import Family from './pages/Family.jsx';
 import Premium from './pages/Premium.jsx';
 import Profile from './pages/Profile.jsx';
@@ -28,7 +29,7 @@ function Header() {
   useEffect(() => { setOpen(false); }, [loc.pathname]);
 
   const links = !user || user.role === 'patient'
-    ? [['/find', 'nav_find'], ['/ai', 'nav_ai'], ['/health', 'nav_health'], ...(user ? [['/bookings', 'nav_bookings'], ['/reminders', 'nav_reminders'], ['/vitals', 'nav_vitals'], ['/family', 'nav_family'], ['/premium', 'nav_premium']] : [])]
+    ? [['/find', 'nav_find'], ['/consult', 'nav_consult'], ['/ai', 'nav_ai'], ['/health', 'nav_health'], ...(user ? [['/bookings', 'nav_bookings'], ['/reminders', 'nav_reminders'], ['/vitals', 'nav_vitals'], ['/family', 'nav_family'], ['/premium', 'nav_premium']] : [])]
     : user.role === 'clinic' ? [['/portal', 'nav_clinic_portal'], ['/health', 'nav_health']]
     : [['/admin', 'nav_admin'], ['/find', 'nav_find'], ['/health', 'nav_health']];
 
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/health" element={<Health />} />
           <Route path="/health/:slug" element={<Article />} />
           <Route path="/ai" element={<AiHelper />} />
+          <Route path="/consult" element={<Consult />} />
           <Route path="/family" element={<Family />} />
           <Route path="/premium" element={<Premium />} />
           <Route path="/profile" element={<Profile />} />

@@ -207,3 +207,42 @@ a.card { color: var(--ink); }
 /* text-style button (OTP resend / change number) */
 .link { background: none; border: 0; padding: 0; color: var(--green); text-decoration: underline; cursor: pointer; font: inherit; }
 .link:disabled { opacity: .5; cursor: default; }
+
+/* ---------- AI Doctor consultation ---------- */
+.consult { max-width: 1180px; margin: 0 auto; }
+.consult-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.2rem; margin-top: 1rem; align-items: start; }
+.consult-stage-wrap { position: sticky; top: 1rem; }
+.consult-stage { position: relative; height: 480px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(120% 90% at 50% 15%, #f8f2e6 0%, #e7dcc7 60%, #d6c8ad 100%); box-shadow: var(--shadow); transition: box-shadow .3s; }
+.consult-stage.listening { box-shadow: 0 0 0 3px var(--terra), var(--shadow); }
+.consult-stage.speaking { box-shadow: 0 0 0 3px var(--sage), var(--shadow); }
+.consult-head { position: absolute; inset: 0; }
+.consult-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; color: var(--green); font-weight: 500; }
+.consult-overlay.big { font-size: 5rem; }
+.consult-caption { position: absolute; left: 1rem; right: 1rem; bottom: 3.2rem; background: rgba(14, 74, 63, .82); color: #fff; padding: .6rem .9rem;
+  border-radius: 10px; font-size: 1.02rem; line-height: 1.4; max-height: 7.5em; overflow: hidden; display: flex; flex-direction: column-reverse; }
+.consult-status { position: absolute; left: 1rem; bottom: .8rem; display: flex; align-items: center; gap: .5rem; background: rgba(255, 253, 248, .9);
+  padding: .3rem .7rem; border-radius: 99px; font-size: .88rem; color: var(--green); min-height: 1.6rem; }
+.consult-status:empty { display: none; }
+.mic-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--terra); transition: transform .08s; }
+.consult-controls { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: .8rem; }
+.consult-controls .btn.mic { font-size: 1.1rem; padding: .8rem 1.4rem; }
+.consult-side { display: flex; flex-direction: column; gap: .8rem; }
+.chip-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: .5rem 1rem; cursor: pointer; font: inherit; }
+.chip-btn.on { background: var(--green); color: #fff; border-color: var(--green); }
+.consult-chat { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem; }
+.bubble { max-width: 88%; padding: .6rem .85rem; border-radius: 12px; line-height: 1.45; font-size: .97rem; }
+.bubble .who { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .7; margin-bottom: .15rem; }
+.bubble.doctor { background: var(--cream); align-self: flex-start; border-bottom-left-radius: 4px; }
+.bubble.patient { background: var(--green); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+.consult-input input { flex: 1; }
+.consult-cam { width: 100%; max-height: 260px; border-radius: 10px; background: #000; transform: scaleX(-1); object-fit: cover; }
+.small-btn { padding: .35rem .8rem; font-size: .88rem; }
+.consult-advice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .8rem; }
+.consult-advice-grid h3 { margin-top: 0; }
+.warn-card { border-left: 4px solid var(--terra); }
+@media (max-width: 900px) {
+  .consult-grid { grid-template-columns: 1fr; }
+  .consult-stage-wrap { position: static; }
+  .consult-stage { height: 380px; }
+}

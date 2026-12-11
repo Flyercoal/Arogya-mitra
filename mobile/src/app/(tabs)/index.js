@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../../lib/store';
+import { getServerUrl, getToken } from '../../lib/api';
 import { Btn, C, Card, Chip, ClinicItem, ErrorBox, Eyebrow, Field, H1, Loading, Muted, Row, Screen, Sheet, T, useApi } from '../../lib/ui';
 import { SPOKEN_LANG_NAMES, UI_LANGS } from '../../i18n';
 
@@ -62,6 +63,13 @@ export default function Find() {
         <Chip label={t('any_language')} on={!language} onPress={() => setLanguage('')} />
         {meta?.languages.map((l) => <Chip key={l} label={SPOKEN_LANG_NAMES[l]} on={language === l} onPress={() => setLanguage(language === l ? '' : l)} />)}
       </ScrollView>
+
+      {/* AI Doctor: talking 3D doctor (voice + camera), opened in the phone browser, already logged in. */}
+      <Card tone="terra" onPress={() => Linking.openURL(`${getServerUrl()}/consult#${getToken() ? `token=${encodeURIComponent(getToken())}&` : ''}lang=${lang}`)}>
+        <Eyebrow color={C.white}>🩺 {t('nav_consult')}</Eyebrow>
+        <T size={17} serif color={C.white}>{t('consult_title')}</T>
+        <T size={13} color={C.white}>{t('consult_point1')}</T>
+      </Card>
 
       <Card tone="green" onPress={() => router.push('/ai')}>
         <Eyebrow color={C.mustard}>{t('nav_ai')}</Eyebrow>
