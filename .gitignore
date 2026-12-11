@@ -1,0 +1,14 @@
+node_modules/
+.env
+server/data/
+web/dist/
+mobile/.expo/
+mobile/dist/
+flutter_app/build/
+flutter_app/.dart_tool/
+flutter_app/android/.gradle/
+flutter_app/android/local.properties
+flutter_app/android/app/*.jks
+*.keystore
+*.log
+*.apk

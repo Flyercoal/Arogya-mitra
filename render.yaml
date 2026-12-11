@@ -1,0 +1,20 @@
+# Render blueprint — free online hosting for the ArogyaMitra server + website.
+# Data lives in Turso (free cloud SQLite) because Render's free disk is wiped on restart.
+# In Render: New → Blueprint → pick this repository, then fill in the two Turso values.
+services:
+  - type: web
+    name: arogyamitra
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server ci && npm --prefix web ci && npm --prefix web run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: TZ
+        value: Asia/Kolkata # reminders and "today" follow Indian time
+      - key: TURSO_DATABASE_URL
+        sync: false # asked for when the blueprint is created
+      - key: TURSO_AUTH_TOKEN
+        sync: false
